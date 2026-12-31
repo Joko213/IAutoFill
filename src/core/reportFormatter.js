@@ -110,3 +110,89 @@ export function formatAlertReport(writePlan) {
 
   return lines.join('\n').trim();
 }
+
+/**
+ * Format a polite Indonesian coordination message (e.g. for WhatsApp)
+ * covering only student-facing cases:
+ * 1) Absent (0) in attendance but submitted quiz/activity in iLab.
+ * 2) Present in attendance with missing components (3/3 or 1-2 missing).
+ *
+ * Does NOT include internal technical alerts (statusMismatch, headerDuplicates, etc.).
+ *
+ * @param {ReturnType<import('./gradingEngine.js').evaluateGrades>} writePlan
+ * @returns {string}
+ */
+export function formatWarningMessage(writePlan) {
+  if (!writePlan || !writePlan.alerts) {
+    return 'Belum ada data evaluasi untuk pesan peringatan.';
+  }
+
+  const { alerts } = writePlan;
+  const absentItems = alerts.absentHasGrade || [];
+  const missingAll = alerts.missingAllThree || [];
+  const missingPartial = alerts.missingPartial || [];
+
+  if (absentItems.length === 0 && missingAll.length === 0 && missingPartial.length === 0) {
+    return 'Halo rekan-rekan praktikan, tidak ada catatan anomali absensi maupun kelengkapan komponen pada evaluasi minggu ini. Terima kasih.';
+  }
+
+  const tag = (item) => (item && item.isPindahJadwal ? ' [Pindah jadwal]' : '');
+  const lines = [];
+
+  lines.push('Halo rekan-rekan praktikan, berikut pemberitahuan terkait rekap nilai praktikum:');
+  lines.push('');
+
+  if (absentItems.length > 0) {
+    // Group absent items by NPM + week for cleaner messaging
+    const grouped = new Map();
+    for (const item of absentItems) {
+      const groupKey = `${item.npm}__${item.week}`;
+      if (!grouped.has(groupKey)) {
+        grouped.set(groupKey, {
+          npm: item.npm,
+          nama: item.nama,
+          week: item.week,
+          isPindahJadwal: Boolean(item.isPindahJadwal),
+          components: [],
+        });
+      }
+      grouped.get(groupKey).components.push(item.key);
+    }
+
+    lines.push('1. Tercatat tidak masuk (absen / 0) tetapi mengerjakan di iLab:');
+    for (const entry of grouped.values()) {
+      lines.push(
+        `- ${entry.npm} - ${entry.nama}${tag(entry)} (M${entry.week}: ${entry.components.join(', ')})`
+      );
+    }
+    lines.push('Mohon konfirmasi ke asisten apabila merasa hadir sesuai jadwal.');
+    lines.push('');
+  }
+
+  if (missingAll.length > 0 || missingPartial.length > 0) {
+    const secNum = absentItems.length > 0 ? 2 : 1;
+    lines.push(`${secNum}. Tercatat hadir, namun komponen nilai belum lengkap (diisi 0 pada komponen kosong):`);
+
+    if (missingAll.length > 0) {
+      lines.push('• Belum mengerjakan 3/3 komponen (cek ulang kehadiran):');
+      for (const item of missingAll) {
+        lines.push(
+          `- ${item.npm} - ${item.nama}${tag(item)} (M${item.week}: ${item.missingKeys.join(', ')})`
+        );
+      }
+    }
+
+    if (missingPartial.length > 0) {
+      lines.push('• Komponen tidak lengkap (1–2 komponen kosong):');
+      for (const item of missingPartial) {
+        lines.push(
+          `- ${item.npm} - ${item.nama}${tag(item)} (M${item.week}: ${item.missingKeys.join(', ')})`
+        );
+      }
+    }
+    lines.push('');
+  }
+
+  lines.push('Mohon diperhatikan untuk pertemuan berikutnya. Terima kasih.');
+  return lines.join('\n').trim();
+}

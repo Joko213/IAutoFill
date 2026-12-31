@@ -90,9 +90,9 @@ IAutoFill/
 * **Input:** `rawText: string` dari file CSV.
 * **Normalisasi:** Hapus BOM `\uFEFF`, tangani baris `\r\n` dan `\n`, parse tanda kutip ganda `""` dan koma di dalam teks (RFC 4180).
 * **Pemetaan Header (Case-Insensitive Regex):**
-  * `/pre\s*-?\s*test\s*m(\d+)/i` → `{ week: Number(m[1]), component: 'LP', key: 'LP' + m[1] }`
-  * `/activity\s*m(\d+)/i` → `{ week: Number(m[1]), component: 'AP', key: 'AP' + m[1] }`
-  * `/\bpos\s*t?\s*-?\s*t?est\s*m(\d+)/i` → `{ week: Number(m[1]), component: 'LA', key: 'LA' + m[1] }`
+  * `/\bpre[\s_-]*test[\s_-]*m(\d+)/i` → `{ week: Number(m[1]), component: 'LP', key: 'LP' + m[1] }`
+  * `/\bactivity[\s_-]*m(\d+)/i` → `{ week: Number(m[1]), component: 'AP', key: 'AP' + m[1] }`
+  * `/\bpos\s*t?[\s_-]*t?est[\s_-]*m(\d+)/i` → `{ week: Number(m[1]), component: 'LA', key: 'LA' + m[1] }`
   * Kolom lain (`ID number`, `Institution`, `Department`, `Ujian`, `Course total`, `Last downloaded...`) diabaikan.
 * **Deteksi Duplikat:** Jika dua kolom CSV memetakan ke `key` yang sama (mis. dua `LP4`), catat ke `duplicateHeaders` (`ALERT HEADER`) dan **jangan** memilih salah satu secara diam-diam (kecualikan `key` tersebut dari penulisan otomatis).
 * **Normalisasi Nilai:**

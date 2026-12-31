@@ -9,27 +9,31 @@
 <body>
   <div class="app">
     <header class="header">
-      <div class="brand">
-        <span class="brand-icon" aria-hidden="true">
-          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <rect x="3" y="3" width="18" height="18" rx="3" />
-            <path d="M3 9h18" />
-            <path d="M9 21V9" />
-            <path d="M13 14l2 2 4-4" />
-          </svg>
-        </span>
-        <div class="brand-text">
-          <h1>IAutoFill <span class="badge-abbr">IAF</span></h1>
-          <span id="app-version" class="version-label">v1.0.0</span>
+      <div class="header-top">
+        <div class="brand">
+          <img
+            src="../../icons/icon48.png"
+            alt="IAutoFill"
+            width="28"
+            height="28"
+            class="brand-logo"
+          />
+          <div class="brand-text">
+            <h1>IAutoFill <span class="badge-abbr">IAF</span></h1>
+            <span id="app-version" class="version-label">v1.1.0</span>
+          </div>
         </div>
+        <button id="btn-reset-all" class="btn-ghost" type="button" title="Reset semua input & hapus sesi lokal">
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+            <path d="M3 3v5h5" />
+          </svg>
+          <span>Reset</span>
+        </button>
       </div>
-      <button id="btn-reset-all" class="btn-ghost" type="button" title="Reset semua input">
-        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
-          <path d="M3 3v5h5" />
-        </svg>
-        <span>Reset</span>
-      </button>
+      <p class="storage-note">
+        Data tersimpan sementara secara lokal — klik Reset jika memakai perangkat bersama.
+      </p>
     </header>
 
     <main class="main">
@@ -83,12 +87,12 @@
         <div id="sheet-error" class="banner banner-error hidden" role="alert"></div>
       </section>
 
-      <!-- Bagian 3: Ringkasan & Salin TSV per Minggu -->
+      <!-- Bagian 3: Ringkasan & Salin TSV per Minggu (Opsi A — Default) -->
       <section id="section-summary" class="card hidden" aria-labelledby="sec-summary-title">
         <div class="card-head">
           <h2 id="sec-summary-title">
             <span class="step-num">3</span>
-            Ringkasan &amp; Salin TSV
+            Ringkasan &amp; Salin TSV (Opsi A)
           </h2>
         </div>
 
@@ -128,20 +132,110 @@
         </div>
       </section>
 
+      <!-- Bagian 3B: Auto-Fill Otomatis (Opsi B — CDP) -->
+      <section id="section-cdp" class="card hidden" aria-labelledby="sec-cdp-title">
+        <div class="card-head">
+          <h2 id="sec-cdp-title">
+            <span class="step-num step-cdp">B</span>
+            Auto-Fill Otomatis (Opsi B — CDP)
+          </h2>
+          <span id="cdp-state-badge" class="badge badge-accent">Siap</span>
+        </div>
+
+        <div class="banner banner-warn cdp-notice">
+          Tutup <strong>DevTools (F12)</strong> pada tab spreadsheet sebelum mulai. Banner kuning <em>"started debugging this browser"</em> akan muncul selama pengisian dan hilang otomatis saat selesai.
+        </div>
+
+        <div class="cdp-group">
+          <span class="field-label">Pilih Minggu yang Akan Diisi:</span>
+          <div id="cdp-week-checklist" class="week-checklist"></div>
+          <div id="cdp-queue-summary" class="field-sub">0 sel akan ditulis (~0 detik)</div>
+        </div>
+
+        <div class="cdp-grid">
+          <div class="cdp-field">
+            <label class="field-label" for="cdp-anchor-cell">Anchor Cell (baris mhs #1)</label>
+            <div class="input-row">
+              <input
+                id="cdp-anchor-cell"
+                class="text-input"
+                type="text"
+                placeholder="mis. J10"
+                autocomplete="off"
+                spellcheck="false"
+              />
+              <button id="btn-read-active-cell" class="btn-secondary" type="button" title="Baca sel aktif dari Name Box Google Sheets">
+                Ambil dari Sel Aktif
+              </button>
+            </div>
+          </div>
+
+          <div class="cdp-row-2">
+            <div class="cdp-field">
+              <label class="field-label" for="cdp-anchor-key">Anchor Key</label>
+              <select id="cdp-anchor-key" class="select-input"></select>
+            </div>
+
+            <div class="cdp-field">
+              <label class="field-label" for="cdp-delay-ms">Jeda (150–1000 ms)</label>
+              <input
+                id="cdp-delay-ms"
+                class="text-input"
+                type="number"
+                min="150"
+                max="1000"
+                step="50"
+                value="300"
+              />
+            </div>
+          </div>
+        </div>
+
+        <div id="cdp-error" class="banner banner-error hidden" role="alert"></div>
+
+        <div class="cdp-controls">
+          <button id="btn-cdp-start" class="btn-primary" type="button" disabled>
+            Mulai Auto-Fill
+          </button>
+          <button id="btn-cdp-pause" class="btn-secondary hidden" type="button">
+            Jeda
+          </button>
+          <button id="btn-cdp-resume" class="btn-primary hidden" type="button">
+            Lanjutkan
+          </button>
+          <button id="btn-cdp-stop" class="btn-danger hidden" type="button">
+            Stop
+          </button>
+        </div>
+
+        <div id="cdp-progress-wrap" class="progress-wrap hidden">
+          <div class="progress-meta">
+            <span id="cdp-progress-label">0 / 0 sel</span>
+            <span id="cdp-current-cell">-</span>
+          </div>
+          <div class="progress-track">
+            <div id="cdp-progress-bar" class="progress-fill" style="width: 0%"></div>
+          </div>
+        </div>
+
+        <div id="cdp-log-list" class="cdp-log-list hidden" aria-label="Log pengisian per sel"></div>
+      </section>
+
       <!-- Bagian 4: Panel Alert Terfilter -->
       <section id="section-alerts" class="card hidden" aria-labelledby="sec-alerts-title">
-        <div class="card-head">
+        <div class="card-head card-head-wrap">
           <h2 id="sec-alerts-title">
             <span class="step-num">4</span>
             Laporan Alert
           </h2>
-          <button id="btn-copy-report" class="btn-secondary" type="button">
-            <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <rect x="9" y="9" width="13" height="13" rx="2" ry="2" />
-              <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
-            </svg>
-            <span>Salin Laporan Alert</span>
-          </button>
+          <div class="btn-group">
+            <button id="btn-copy-warning" class="btn-secondary" type="button" title="Salin pesan koordinasi sopan untuk WhatsApp praktikan">
+              Salin Pesan Peringatan
+            </button>
+            <button id="btn-copy-report" class="btn-secondary" type="button" title="Salin laporan teknis lengkap">
+              Salin Laporan Alert
+            </button>
+          </div>
         </div>
 
         <div id="alert-tabs" class="tabs" role="tablist" aria-label="Filter kategori alert"></div>

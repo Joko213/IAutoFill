@@ -5,9 +5,9 @@
   --border: #2e323d;
   --text: #f3f4f6;
   --text-muted: #9ca3af;
-  --accent: #f97316;
-  --accent-hover: #fb923c;
-  --accent-soft: rgba(249, 115, 22, 0.14);
+  --accent: #ff7a18;
+  --accent-hover: #ff9442;
+  --accent-soft: rgba(255, 122, 24, 0.16);
   --ok: #22c55e;
   --ok-soft: rgba(34, 197, 94, 0.14);
   --warn: #eab308;
@@ -62,12 +62,24 @@ body {
   top: 0;
   z-index: 10;
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 10px 14px;
-  background: rgba(18, 19, 22, 0.94);
+  flex-direction: column;
+  gap: 5px;
+  padding: 10px 14px 8px;
+  background: rgba(18, 19, 22, 0.95);
   border-bottom: 1px solid var(--border);
   backdrop-filter: blur(8px);
+}
+
+.header-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.storage-note {
+  margin: 0;
+  font-size: 10.5px;
+  color: var(--text-muted);
 }
 
 .brand {
@@ -76,16 +88,13 @@ body {
   gap: 9px;
 }
 
-.brand-icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 30px;
-  height: 30px;
-  border-radius: 8px;
-  background: var(--accent-soft);
-  color: var(--accent);
-  border: 1px solid rgba(249, 115, 22, 0.35);
+.brand-logo {
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  object-fit: cover;
+  display: block;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
 }
 
 .brand-text {
@@ -104,8 +113,9 @@ body {
 .badge-abbr {
   font-size: 10px;
   font-weight: 700;
-  color: var(--accent);
+  color: #ffb067;
   background: var(--accent-soft);
+  border: 1px solid rgba(255, 122, 24, 0.38);
   padding: 1px 5px;
   border-radius: 4px;
   vertical-align: middle;
@@ -141,6 +151,10 @@ body {
   gap: 8px;
 }
 
+.card-head-wrap {
+  flex-wrap: wrap;
+}
+
 .card-head h2 {
   margin: 0;
   font-size: 13px;
@@ -161,6 +175,16 @@ body {
   color: #111;
   font-size: 11px;
   font-weight: 700;
+}
+
+.step-cdp {
+  background: #38bdf8;
+}
+
+.btn-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
 }
 
 .btn-ghost {
@@ -194,9 +218,34 @@ body {
   color: var(--accent);
 }
 
+.btn-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  background: var(--accent);
+  color: #111;
+  border: none;
+  border-radius: 7px;
+  padding: 7px 12px;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.btn-primary:hover:not(:disabled) {
+  background: var(--accent-hover);
+}
+
+.btn-primary:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
 .btn-secondary {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 5px;
   background: var(--surface-2);
   color: var(--text);
@@ -206,11 +255,36 @@ body {
   font-size: 11.5px;
   font-weight: 500;
   cursor: pointer;
+  white-space: nowrap;
 }
 
-.btn-secondary:hover {
+.btn-secondary:hover:not(:disabled) {
   border-color: var(--accent);
   color: var(--accent);
+}
+
+.btn-secondary:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.btn-danger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  background: var(--danger-soft);
+  color: #fca5a5;
+  border: 1px solid rgba(239, 68, 68, 0.45);
+  border-radius: 7px;
+  padding: 7px 11px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.btn-danger:hover {
+  background: rgba(239, 68, 68, 0.28);
 }
 
 .dropzone {
@@ -305,10 +379,16 @@ body {
   border-color: rgba(234, 179, 8, 0.35);
 }
 
+.badge-danger {
+  background: var(--danger-soft);
+  color: #fca5a5;
+  border-color: rgba(239, 68, 68, 0.35);
+}
+
 .badge-accent {
   background: var(--accent-soft);
   color: #fdba74;
-  border-color: rgba(249, 115, 22, 0.35);
+  border-color: rgba(255, 122, 24, 0.35);
 }
 
 .badge-pink {
@@ -438,6 +518,150 @@ body {
   margin-top: 4px !important;
   font-size: 11px;
   opacity: 0.85;
+}
+
+/* CDP Opsi B */
+.cdp-notice {
+  font-size: 11.5px;
+}
+
+.cdp-group,
+.cdp-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.cdp-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.cdp-row-2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.field-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.field-sub {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.week-checklist {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.week-check-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 8px;
+  border-radius: 7px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  font-size: 11.5px;
+  cursor: pointer;
+}
+
+.week-check-pill input {
+  accent-color: var(--accent);
+  margin: 0;
+}
+
+.input-row {
+  display: flex;
+  gap: 6px;
+}
+
+.text-input,
+.select-input {
+  width: 100%;
+  background: var(--surface-2);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  padding: 6px 8px;
+  font-size: 12px;
+  outline: none;
+}
+
+.text-input:focus,
+.select-input:focus {
+  border-color: var(--accent);
+}
+
+.cdp-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.cdp-controls button {
+  flex: 1 1 auto;
+}
+
+.progress-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.progress-meta {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.progress-track {
+  width: 100%;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  overflow: hidden;
+  border: 1px solid var(--border);
+}
+
+.progress-fill {
+  height: 100%;
+  background: var(--accent);
+  transition: width 0.15s ease;
+}
+
+.cdp-log-list {
+  max-height: 140px;
+  overflow-y: auto;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  padding: 6px 8px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.cdp-log-item.log-written {
+  color: #86efac;
+}
+
+.cdp-log-item.log-skipped {
+  color: #fde047;
+}
+
+.cdp-log-item.log-error {
+  color: #fca5a5;
 }
 
 .tabs {

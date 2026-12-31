@@ -1,7 +1,7 @@
 const HEADER_PATTERNS = [
-  { regex: /pre\s*-?\s*test\s*m(\d+)/i, component: 'LP' },
-  { regex: /activity\s*m(\d+)/i, component: 'AP' },
-  { regex: /\bpos\s*t?\s*-?\s*t?est\s*m(\d+)/i, component: 'LA' },
+  { regex: /\bpre[\s_-]*test[\s_-]*m(\d+)/i, component: 'LP' },
+  { regex: /\bactivity[\s_-]*m(\d+)/i, component: 'AP' },
+  { regex: /\bpos\s*t?[\s_-]*t?est[\s_-]*m(\d+)/i, component: 'LA' },
 ];
 
 /**

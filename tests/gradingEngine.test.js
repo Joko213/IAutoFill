@@ -12,7 +12,14 @@ import {
   STATUS_PRESENT,
   STATUS_ABSENT,
 } from '../src/core/gradingEngine.js';
-import { formatAlertReport } from '../src/core/reportFormatter.js';
+import { formatAlertReport, formatWarningMessage } from '../src/core/reportFormatter.js';
+import {
+  colLetterToIndex,
+  colIndexToLetter,
+  parseA1,
+  normalizeFormulaBarText,
+  buildAutoFillQueue,
+} from '../src/core/cellCoords.js';
 import { formatWeekToTsv } from '../src/adapters/tsvClipboardAdapter.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -350,4 +357,129 @@ test('sheetClipboardParser: fallback mapping with < 27 columns exposes columnCou
   assert.equal(snapshot.columnCount, 15);
   assert.ok(snapshot.columnCount < 27);
   assert.equal(snapshot.columnMap.keterangan, null);
+});
+
+test('cellCoords: colLetterToIndex, colIndexToLetter, and parseA1 including multi-letter columns', () => {
+  assert.equal(colLetterToIndex('A'), 0);
+  assert.equal(colLetterToIndex('J'), 9);
+  assert.equal(colLetterToIndex('Z'), 25);
+  assert.equal(colLetterToIndex('AA'), 26);
+  assert.equal(colLetterToIndex('AB'), 27);
+  assert.equal(colLetterToIndex('az'), 51);
+  assert.equal(colLetterToIndex('BA'), 52);
+
+  assert.equal(colIndexToLetter(0), 'A');
+  assert.equal(colIndexToLetter(9), 'J');
+  assert.equal(colIndexToLetter(25), 'Z');
+  assert.equal(colIndexToLetter(26), 'AA');
+  assert.equal(colIndexToLetter(27), 'AB');
+  assert.equal(colIndexToLetter(51), 'AZ');
+  assert.equal(colIndexToLetter(52), 'BA');
+
+  assert.deepEqual(parseA1('J10'), { col: 'J', colIndex: 9, row: 10, a1: 'J10' });
+  assert.deepEqual(parseA1(' aa12 '), { col: 'AA', colIndex: 26, row: 12, a1: 'AA12' });
+  assert.equal(parseA1('J0'), null);
+  assert.equal(parseA1('J10:L20'), null);
+  assert.equal(parseA1('123'), null);
+  assert.equal(parseA1(''), null);
+});
+
+test('cellCoords: normalizeFormulaBarText handles zero-width chars and keeps "0" non-empty', () => {
+  assert.equal(normalizeFormulaBarText(''), '');
+  assert.equal(normalizeFormulaBarText('   '), '');
+  assert.equal(normalizeFormulaBarText('\u200B '), '');
+  assert.equal(normalizeFormulaBarText('\uFEFF\u200C\u200D'), '');
+  assert.equal(normalizeFormulaBarText('0'), '0');
+  assert.notEqual(normalizeFormulaBarText('0'), '');
+  assert.equal(normalizeFormulaBarText(' \u200B100 '), '100');
+});
+
+test('cellCoords: buildAutoFillQueue applies Smart Skip and computes accurate A1 offsets', () => {
+  const csvData = parseCsv(dummyCsvText);
+  const sheetSnapshot = parseSheetMatrix(dummySheetJson.rows2d, dummySheetJson.colWidths, true);
+  const plan = evaluateGrades(csvData, sheetSnapshot);
+
+  // Anchor LP3 at J10 (rowIndex 0 = row 10, LP3=J, AP3=K, LA3=L)
+  const queue = buildAutoFillQueue(plan, sheetSnapshot, [3], 'J10', 'LP3');
+
+  // Only rows 0 (10000001), 1 (10000002), 2 (10000003), and 10 (10000011 Pindah jadwal) have writable cells!
+  // Rows 3..9 and 11 (absent 0, existing >0, Tidak Aktif, statusMismatch, npmMismatch) MUST be skipped.
+  assert.equal(queue.length, 12); // 4 rows * 3 cells
+
+  assert.deepEqual(
+    queue.slice(0, 3).map((q) => [q.targetCell, q.value]),
+    [
+      ['J10', '90'],
+      ['K10', '75.5'],
+      ['L10', '80'],
+    ]
+  );
+
+  // Row index 1 (10000002) -> row 11, all 0
+  assert.deepEqual(
+    queue.slice(3, 6).map((q) => [q.targetCell, q.value]),
+    [
+      ['J11', '0'],
+      ['K11', '0'],
+      ['L11', '0'],
+    ]
+  );
+
+  // Row index 2 (10000003) -> row 12
+  assert.deepEqual(
+    queue.slice(6, 9).map((q) => [q.targetCell, q.value]),
+    [
+      ['J12', '85'],
+      ['K12', '0'],
+      ['L12', '0'],
+    ]
+  );
+
+  // Row index 10 (10000011 Pindah jadwal) -> row 20
+  assert.deepEqual(
+    queue.slice(9, 12).map((q) => [q.targetCell, q.value]),
+    [
+      ['J20', '100'],
+      ['K20', '0'],
+      ['L20', '90'],
+    ]
+  );
+});
+
+test('csvParser: broadened v1.1.0 regex accepts underscore/dash/space variants and rejects false positives', () => {
+  assert.deepEqual(mapCsvHeader('Quiz: Post_Test M3 (Real)'), { week: 3, component: 'LA', key: 'LA3' });
+  assert.deepEqual(mapCsvHeader('Quiz: Postest - M3 (Real)'), { week: 3, component: 'LA', key: 'LA3' });
+  assert.deepEqual(mapCsvHeader('Quiz: PosTest_M3 (Real)'), { week: 3, component: 'LA', key: 'LA3' });
+  assert.deepEqual(mapCsvHeader('Quiz: Pre_Test - M3 (Real)'), { week: 3, component: 'LP', key: 'LP3' });
+  assert.deepEqual(mapCsvHeader('Quiz: Activity_M4 (Real)'), { week: 4, component: 'AP', key: 'AP4' });
+
+  // False positives MUST be rejected
+  assert.equal(mapCsvHeader('Quiz: Ujian M3 (Real)'), null);
+  assert.equal(mapCsvHeader('Quiz: Deposit Test M3 (Real)'), null);
+  assert.equal(mapCsvHeader('Quiz: Composite Test M3 (Real)'), null);
+  assert.equal(mapCsvHeader('Quiz: Poster M3 (Real)'), null);
+  assert.equal(mapCsvHeader('Quiz: Post Testimoni M3 (Real)'), null);
+  assert.equal(mapCsvHeader('Quiz: Pretesting M3 (Real)'), null);
+});
+
+test('reportFormatter: formatWarningMessage outputs polite WA message without internal technical alerts', () => {
+  const csvData = parseCsv(dummyCsvText);
+  const sheetSnapshot = parseSheetMatrix(dummySheetJson.rows2d, dummySheetJson.colWidths, true);
+  const plan = evaluateGrades(csvData, sheetSnapshot);
+
+  const msg = formatWarningMessage(plan);
+  // Includes absent-has-grade (10000005), 3/3 missing (10000002), 1-2 missing (10000003 & 10000011 [Pindah jadwal])
+  assert.match(msg, /10000005/);
+  assert.match(msg, /10000002/);
+  assert.match(msg, /10000003/);
+  assert.match(msg, /10000011/);
+  assert.match(msg, /\[Pindah jadwal\]/);
+
+  // Must NOT include internal technical alerts (statusMismatch 10000009/10000010, inactive 10000007, conflict 10000006)
+  assert.doesNotMatch(msg, /10000009/);
+  assert.doesNotMatch(msg, /10000010/);
+  assert.doesNotMatch(msg, /10000007/);
+  assert.doesNotMatch(msg, /10000006/);
+  assert.doesNotMatch(msg, /ALERT STATUS/i);
+  assert.doesNotMatch(msg, /ALERT HEADER/i);
 });

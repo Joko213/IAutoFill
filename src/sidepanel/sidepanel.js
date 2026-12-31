@@ -1,16 +1,44 @@
 import { parseCsv } from '../core/csvParser.js';
 import { parseSheetHtml, parseSheetPlainText } from '../core/sheetClipboardParser.js';
 import { evaluateGrades } from '../core/gradingEngine.js';
-import { formatAlertReport } from '../core/reportFormatter.js';
+import { formatAlertReport, formatWarningMessage } from '../core/reportFormatter.js';
+import { parseA1, buildAutoFillQueue } from '../core/cellCoords.js';
 import { formatWeekToTsv } from '../adapters/tsvClipboardAdapter.js';
+import {
+  DEFAULT_DELAY_MS,
+  MSG_READ_ACTIVE_CELL,
+  MSG_AUTOFILL_START,
+  MSG_AUTOFILL_PAUSE,
+  MSG_AUTOFILL_RESUME,
+  MSG_AUTOFILL_STOP,
+  MSG_AUTOFILL_PROGRESS,
+  clampDelayMs,
+} from '../adapters/cdpAutoFillAdapter.js';
+
+const STORAGE_KEY = 'iaf_session_v1';
 
 const state = {
   csvFileName: '',
+  csvRawText: '',
   csvData: null,
+  sheetHtml: '',
+  sheetPlain: '',
   sheetSnapshot: null,
   writePlan: null,
   activeAlertTab: 'all',
   activePreviewWeek: null,
+  // Opsi B (CDP) state
+  selectedWeeks: [],
+  anchorCell: '',
+  anchorKey: '',
+  delayMs: DEFAULT_DELAY_MS,
+  cdpState: 'idle', // 'idle' | 'running' | 'paused' | 'done' | 'aborted'
+  cdpQueue: [],
+  cdpLastCompletedIndex: -1,
+  cdpTotal: 0,
+  cdpCurrentCell: null,
+  cdpError: '',
+  cdpLogs: [],
 };
 
 const els = {
@@ -35,7 +63,28 @@ const els = {
   unmatchedWeeksBanner: document.getElementById('unmatched-weeks-banner'),
   copyWeekButtons: document.getElementById('copy-week-buttons'),
   pasteInstruction: document.getElementById('paste-instruction'),
+  // Opsi B (CDP)
+  sectionCdp: document.getElementById('section-cdp'),
+  cdpStateBadge: document.getElementById('cdp-state-badge'),
+  cdpWeekChecklist: document.getElementById('cdp-week-checklist'),
+  cdpQueueSummary: document.getElementById('cdp-queue-summary'),
+  cdpAnchorCell: document.getElementById('cdp-anchor-cell'),
+  btnReadActiveCell: document.getElementById('btn-read-active-cell'),
+  cdpAnchorKey: document.getElementById('cdp-anchor-key'),
+  cdpDelayMs: document.getElementById('cdp-delay-ms'),
+  cdpError: document.getElementById('cdp-error'),
+  btnCdpStart: document.getElementById('btn-cdp-start'),
+  btnCdpPause: document.getElementById('btn-cdp-pause'),
+  btnCdpResume: document.getElementById('btn-cdp-resume'),
+  btnCdpStop: document.getElementById('btn-cdp-stop'),
+  cdpProgressWrap: document.getElementById('cdp-progress-wrap'),
+  cdpProgressLabel: document.getElementById('cdp-progress-label'),
+  cdpCurrentCell: document.getElementById('cdp-current-cell'),
+  cdpProgressBar: document.getElementById('cdp-progress-bar'),
+  cdpLogList: document.getElementById('cdp-log-list'),
+  // Alerts & Preview
   sectionAlerts: document.getElementById('section-alerts'),
+  btnCopyWarning: document.getElementById('btn-copy-warning'),
   btnCopyReport: document.getElementById('btn-copy-report'),
   alertTabs: document.getElementById('alert-tabs'),
   alertList: document.getElementById('alert-list'),
@@ -49,6 +98,7 @@ const els = {
 };
 
 let toastTimer = null;
+let saveTimer = null;
 
 function showToast(message) {
   els.toast.textContent = message;
@@ -87,7 +137,7 @@ async function copyTextSafe(text) {
 }
 
 function initVersion() {
-  let version = '1.0.0';
+  let version = '1.1.0';
   if (
     typeof chrome !== 'undefined' &&
     chrome.runtime &&
@@ -114,6 +164,131 @@ function createBadge(text, variant) {
   return span;
 }
 
+// ============================================================================
+// Local Session Persistence (chrome.storage.local)
+// ============================================================================
+
+function scheduleSaveSession() {
+  if (typeof chrome === 'undefined' || !chrome.storage || !chrome.storage.local) {
+    return;
+  }
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => {
+    const payload = {
+      csvFileName: state.csvFileName,
+      csvRawText: state.csvRawText,
+      sheetHtml: state.sheetHtml,
+      sheetPlain: state.sheetPlain,
+      anchorCell: state.anchorCell,
+      anchorKey: state.anchorKey,
+      selectedWeeks: state.selectedWeeks,
+      delayMs: state.delayMs,
+      autoFillCheckpoint: {
+        state: state.cdpState === 'running' ? 'paused' : state.cdpState,
+        lastCompletedIndex: state.cdpLastCompletedIndex,
+        total: state.cdpTotal,
+        queue: state.cdpQueue,
+        logs: state.cdpLogs.slice(-100),
+      },
+    };
+    chrome.storage.local.set({ [STORAGE_KEY]: payload }).catch((err) => {
+      console.warn('[IAutoFill] Gagal menyimpan sesi lokal (kemungkinan kuota):', err);
+    });
+  }, 300);
+}
+
+function clearSavedSession() {
+  clearTimeout(saveTimer);
+  if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
+    chrome.storage.local.remove(STORAGE_KEY).catch(() => {});
+  }
+}
+
+async function restoreSession() {
+  if (typeof chrome === 'undefined' || !chrome.storage || !chrome.storage.local) {
+    return;
+  }
+  try {
+    const result = await chrome.storage.local.get(STORAGE_KEY);
+    const saved = result?.[STORAGE_KEY];
+    if (!saved || typeof saved !== 'object') {
+      return;
+    }
+
+    if (typeof saved.anchorCell === 'string') {
+      state.anchorCell = saved.anchorCell;
+      els.cdpAnchorCell.value = saved.anchorCell;
+    }
+    if (typeof saved.anchorKey === 'string') {
+      state.anchorKey = saved.anchorKey;
+    }
+    if (Array.isArray(saved.selectedWeeks)) {
+      state.selectedWeeks = saved.selectedWeeks.map(Number).filter(Number.isInteger);
+    }
+    if (saved.delayMs !== undefined) {
+      state.delayMs = clampDelayMs(saved.delayMs);
+      els.cdpDelayMs.value = String(state.delayMs);
+    }
+
+    if (typeof saved.csvRawText === 'string' && saved.csvRawText.trim() !== '') {
+      try {
+        state.csvData = parseCsv(saved.csvRawText);
+        state.csvRawText = saved.csvRawText;
+        state.csvFileName = saved.csvFileName || 'sesi-tersimpan.csv';
+        renderCsvStatus();
+      } catch {
+        // Ignore corrupted saved CSV
+      }
+    }
+
+    if (
+      (typeof saved.sheetHtml === 'string' && saved.sheetHtml.trim() !== '') ||
+      (typeof saved.sheetPlain === 'string' && saved.sheetPlain.trim() !== '')
+    ) {
+      try {
+        let snapshot = null;
+        if (saved.sheetHtml && saved.sheetHtml.trim() !== '') {
+          try {
+            snapshot = parseSheetHtml(saved.sheetHtml);
+          } catch {
+            snapshot = parseSheetPlainText(saved.sheetPlain || '');
+          }
+        } else {
+          snapshot = parseSheetPlainText(saved.sheetPlain || '');
+        }
+        state.sheetHtml = saved.sheetHtml || '';
+        state.sheetPlain = saved.sheetPlain || '';
+        state.sheetSnapshot = snapshot;
+        els.sheetPasteBox.textContent = `Snapshot dipulihkan: ${snapshot.rows.length} baris mahasiswa.`;
+        renderSheetStatus();
+      } catch {
+        // Ignore corrupted saved snapshot
+      }
+    }
+
+    if (saved.autoFillCheckpoint && typeof saved.autoFillCheckpoint === 'object') {
+      const cp = saved.autoFillCheckpoint;
+      if (cp.state === 'paused' && Array.isArray(cp.queue) && cp.queue.length > 0) {
+        state.cdpState = 'paused';
+        state.cdpQueue = cp.queue;
+        state.cdpLastCompletedIndex = Number.isInteger(cp.lastCompletedIndex)
+          ? cp.lastCompletedIndex
+          : -1;
+        state.cdpTotal = cp.queue.length;
+        state.cdpLogs = Array.isArray(cp.logs) ? cp.logs : [];
+      }
+    }
+
+    recompute(false);
+  } catch (err) {
+    console.warn('[IAutoFill] Gagal memulihkan sesi lokal:', err);
+  }
+}
+
+// ============================================================================
+// CSV & Sheet Handlers
+// ============================================================================
+
 function handleCsvFile(file) {
   if (!file) {
     return;
@@ -125,19 +300,21 @@ function handleCsvFile(file) {
     try {
       const parsed = parseCsv(rawText);
       state.csvFileName = file.name;
+      state.csvRawText = rawText;
       state.csvData = parsed;
       els.csvError.classList.add('hidden');
       renderCsvStatus();
-      recompute();
+      recompute(true);
     } catch (err) {
       state.csvData = null;
       state.csvFileName = '';
+      state.csvRawText = '';
       els.csvStatus.classList.add('hidden');
       els.csvDupWarning.classList.add('hidden');
       els.btnClearCsv.classList.add('hidden');
       els.csvError.textContent = err.message || 'Gagal membaca file CSV.';
       els.csvError.classList.remove('hidden');
-      recompute();
+      recompute(true);
     }
   };
   reader.onerror = () => {
@@ -217,19 +394,22 @@ function handleSheetPaste(event) {
       try {
         snapshot = parseSheetHtml(html);
       } catch {
-        // Fallback to plain text if HTML didn't contain a valid table
         snapshot = parseSheetPlainText(plain);
       }
     } else {
       snapshot = parseSheetPlainText(plain);
     }
 
+    state.sheetHtml = html;
+    state.sheetPlain = plain;
     state.sheetSnapshot = snapshot;
     els.sheetError.classList.add('hidden');
     els.sheetPasteBox.textContent = `Snapshot dimuat: ${snapshot.rows.length} baris mahasiswa.`;
     renderSheetStatus();
-    recompute();
+    recompute(true);
   } catch (err) {
+    state.sheetHtml = '';
+    state.sheetPlain = '';
     state.sheetSnapshot = null;
     els.sheetPasteBox.textContent = '';
     renderSheetStatus();
@@ -237,7 +417,7 @@ function handleSheetPaste(event) {
       err.message ||
       'Data yang ditempel belum berupa blok sel tabel. Blok area baris mahasiswa di spreadsheet lalu tekan Ctrl+C.';
     els.sheetError.classList.remove('hidden');
-    recompute();
+    recompute(true);
   }
 }
 
@@ -279,13 +459,17 @@ function renderSheetStatus() {
   }
 }
 
-function recompute() {
+function recompute(shouldSave = true) {
   if (!state.csvData || !state.sheetSnapshot) {
     state.writePlan = null;
     state.activePreviewWeek = null;
     els.sectionSummary.classList.add('hidden');
+    els.sectionCdp.classList.add('hidden');
     els.sectionAlerts.classList.add('hidden');
     els.sectionPreview.classList.add('hidden');
+    if (shouldSave) {
+      scheduleSaveSession();
+    }
     return;
   }
 
@@ -299,10 +483,24 @@ function recompute() {
     state.activePreviewWeek = null;
   }
 
+  // Sync selectedWeeks for Opsi B
+  const validSelected = state.selectedWeeks.filter((w) => state.writePlan.weeks.includes(w));
+  state.selectedWeeks =
+    validSelected.length > 0 ? validSelected : [...state.writePlan.weeks];
+
   renderSummaryAndActions();
+  renderCdpSection();
   renderAlerts();
   renderPreview();
+
+  if (shouldSave) {
+    scheduleSaveSession();
+  }
 }
+
+// ============================================================================
+// Summary & Opsi A (Copy TSV)
+// ============================================================================
 
 function getAllAlertBuckets(alerts) {
   return {
@@ -405,6 +603,390 @@ function renderSummaryAndActions() {
     els.copyWeekButtons.appendChild(btn);
   }
 }
+
+// ============================================================================
+// Opsi B — CDP Auto-Fill UI & Controls
+// ============================================================================
+
+function getAvailableAnchorKeys() {
+  if (!state.writePlan || !state.sheetSnapshot) {
+    return [];
+  }
+  const gradesMap = state.sheetSnapshot.columnMap?.grades || {};
+  const keys = [];
+  for (const w of state.writePlan.weeks) {
+    for (const comp of ['LP', 'AP', 'LA']) {
+      const k = `${comp}${w}`;
+      if (typeof gradesMap[k] === 'number') {
+        keys.push(k);
+      }
+    }
+  }
+  return keys;
+}
+
+function previewCdpQueue() {
+  if (!state.writePlan || !state.sheetSnapshot || state.selectedWeeks.length === 0) {
+    return { queue: [], error: '' };
+  }
+  const anchorKey = state.anchorKey;
+  const gradesMap = state.sheetSnapshot.columnMap?.grades || {};
+  if (!anchorKey || typeof gradesMap[anchorKey] !== 'number') {
+    return { queue: [], error: '' };
+  }
+
+  // Use dummy A1 if anchorCell is empty just to count writable cells accurately
+  const effectiveAnchor = parseA1(state.anchorCell) ? state.anchorCell : 'AA1';
+  try {
+    const queue = buildAutoFillQueue(
+      state.writePlan,
+      state.sheetSnapshot,
+      state.selectedWeeks,
+      effectiveAnchor,
+      anchorKey
+    );
+    return { queue, error: '' };
+  } catch (err) {
+    return { queue: [], error: err.message || 'Gagal menghitung antrean.' };
+  }
+}
+
+function renderCdpSection() {
+  const wp = state.writePlan;
+  if (!wp || wp.weeks.length === 0) {
+    els.sectionCdp.classList.add('hidden');
+    return;
+  }
+
+  els.sectionCdp.classList.remove('hidden');
+
+  // 1. Anchor key dropdown
+  const availableKeys = getAvailableAnchorKeys();
+  const defaultAnchorKey =
+    state.selectedWeeks.length > 0 && availableKeys.includes(`LP${state.selectedWeeks[0]}`)
+      ? `LP${state.selectedWeeks[0]}`
+      : availableKeys[0] || '';
+  if (!availableKeys.includes(state.anchorKey)) {
+    state.anchorKey = defaultAnchorKey;
+  }
+
+  clearElement(els.cdpAnchorKey);
+  for (const key of availableKeys) {
+    const opt = document.createElement('option');
+    opt.value = key;
+    opt.textContent = key;
+    if (key === state.anchorKey) {
+      opt.selected = true;
+    }
+    els.cdpAnchorKey.appendChild(opt);
+  }
+
+  // 2. Week checklist
+  clearElement(els.cdpWeekChecklist);
+  const isLocked = state.cdpState === 'running';
+  for (const w of wp.weeks) {
+    const label = document.createElement('label');
+    label.className = 'week-check-pill';
+
+    const checkbox = document.createElement('input');
+    checkbox.type = 'checkbox';
+    checkbox.checked = state.selectedWeeks.includes(w);
+    checkbox.disabled = isLocked;
+    checkbox.addEventListener('change', () => {
+      if (checkbox.checked) {
+        if (!state.selectedWeeks.includes(w)) {
+          state.selectedWeeks.push(w);
+          state.selectedWeeks.sort((a, b) => a - b);
+        }
+      } else {
+        state.selectedWeeks = state.selectedWeeks.filter((item) => item !== w);
+      }
+      if (state.selectedWeeks.length > 0 && availableKeys.includes(`LP${state.selectedWeeks[0]}`)) {
+        state.anchorKey = `LP${state.selectedWeeks[0]}`;
+      }
+      renderCdpSection();
+      scheduleSaveSession();
+    });
+
+    // Count writable cells for this single week
+    let weekCount = 0;
+    try {
+      const k = availableKeys.find((ak) => ak.endsWith(String(w))) || availableKeys[0];
+      if (k) {
+        weekCount = buildAutoFillQueue(wp, state.sheetSnapshot, [w], 'AA1', k).length;
+      }
+    } catch {
+      weekCount = 0;
+    }
+
+    label.appendChild(checkbox);
+    label.appendChild(document.createTextNode(`M${w} (${weekCount} sel)`));
+    els.cdpWeekChecklist.appendChild(label);
+  }
+
+  // 3. Queue summary & button states
+  const { queue, error: queueErr } = previewCdpQueue();
+  const estSeconds = Math.ceil((queue.length * (state.delayMs + 120)) / 1000);
+  els.cdpQueueSummary.textContent = `${queue.length} sel akan ditulis (~${estSeconds} detik)`;
+
+  const isAnchorValid = Boolean(parseA1(state.anchorCell));
+  const gradesMap = state.sheetSnapshot.columnMap?.grades || {};
+  const isAnchorKeyValid =
+    Boolean(state.anchorKey) && typeof gradesMap[state.anchorKey] === 'number';
+
+  const canStart =
+    state.cdpState !== 'running' &&
+    state.selectedWeeks.length > 0 &&
+    isAnchorValid &&
+    isAnchorKeyValid &&
+    queue.length > 0 &&
+    !queueErr;
+
+  els.btnCdpStart.disabled = !canStart;
+  els.cdpAnchorCell.disabled = isLocked;
+  els.cdpAnchorKey.disabled = isLocked;
+  els.cdpDelayMs.disabled = isLocked;
+  els.btnReadActiveCell.disabled = isLocked;
+
+  const hasResumeCheckpoint =
+    state.cdpState === 'paused' &&
+    state.cdpQueue.length > 0 &&
+    state.cdpLastCompletedIndex + 1 < state.cdpQueue.length;
+
+  els.btnCdpStart.classList.toggle('hidden', state.cdpState === 'running' || hasResumeCheckpoint);
+  els.btnCdpPause.classList.toggle('hidden', state.cdpState !== 'running');
+  els.btnCdpResume.classList.toggle('hidden', !hasResumeCheckpoint);
+  els.btnCdpStop.classList.toggle(
+    'hidden',
+    state.cdpState !== 'running' && !hasResumeCheckpoint
+  );
+
+  // State badge
+  const badgeMap = {
+    idle: ['Siap', 'badge-accent'],
+    running: ['Berjalan…', 'badge-ok'],
+    paused: ['Dijeda', 'badge-warn'],
+    done: ['Selesai', 'badge-ok'],
+    aborted: ['Dihentikan', 'badge-danger'],
+  };
+  const [badgeText, badgeCls] = badgeMap[state.cdpState] || badgeMap.idle;
+  els.cdpStateBadge.textContent = badgeText;
+  els.cdpStateBadge.className = `badge ${badgeCls}`;
+
+  // Error display
+  const activeErr = state.cdpError || (isAnchorValid ? queueErr : '');
+  if (activeErr) {
+    els.cdpError.textContent = activeErr;
+    els.cdpError.classList.remove('hidden');
+  } else {
+    els.cdpError.classList.add('hidden');
+  }
+
+  // Progress bar
+  const showProgress =
+    state.cdpTotal > 0 &&
+    (state.cdpState === 'running' ||
+      state.cdpState === 'paused' ||
+      state.cdpState === 'done' ||
+      state.cdpState === 'aborted');
+  els.cdpProgressWrap.classList.toggle('hidden', !showProgress);
+  if (showProgress) {
+    const completed = Math.max(0, Math.min(state.cdpTotal, state.cdpLastCompletedIndex + 1));
+    const pct = state.cdpTotal > 0 ? Math.round((completed / state.cdpTotal) * 100) : 0;
+    els.cdpProgressLabel.textContent = `${completed} / ${state.cdpTotal} sel (${pct}%)`;
+    els.cdpCurrentCell.textContent = state.cdpCurrentCell ? `Sel: ${state.cdpCurrentCell}` : '';
+    els.cdpProgressBar.style.width = `${pct}%`;
+  }
+
+  // Logs (strictly textContent, anti-XSS)
+  els.cdpLogList.classList.toggle('hidden', state.cdpLogs.length === 0);
+  if (state.cdpLogs.length > 0) {
+    clearElement(els.cdpLogList);
+    for (const entry of state.cdpLogs) {
+      const line = document.createElement('div');
+      const cls =
+        entry.status === 'WRITTEN'
+          ? 'log-written'
+          : entry.status === 'SKIPPED_NON_EMPTY_LIVE'
+            ? 'log-skipped'
+            : 'log-error';
+      line.className = `cdp-log-item ${cls}`;
+      line.textContent = entry.text;
+      els.cdpLogList.appendChild(line);
+    }
+    els.cdpLogList.scrollTop = els.cdpLogList.scrollHeight;
+  }
+}
+
+async function getCurrentWindowActiveTabId() {
+  if (typeof chrome === 'undefined' || !chrome.tabs || typeof chrome.tabs.query !== 'function') {
+    return undefined;
+  }
+  try {
+    const tabs = await chrome.tabs.query({ active: true, currentWindow: true });
+    return tabs && tabs.length > 0 && typeof tabs[0].id === 'number' ? tabs[0].id : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+async function handleReadActiveCell() {
+  if (typeof chrome === 'undefined' || !chrome.runtime || !chrome.runtime.sendMessage) {
+    state.cdpError = 'API ekstensi Chrome tidak tersedia.';
+    renderCdpSection();
+    return;
+  }
+
+  state.cdpError = '';
+  els.btnReadActiveCell.disabled = true;
+  els.btnReadActiveCell.textContent = 'Membaca…';
+
+  try {
+    const tabId = await getCurrentWindowActiveTabId();
+    const resp = await chrome.runtime.sendMessage({ type: MSG_READ_ACTIVE_CELL, tabId });
+    if (resp && resp.ok && resp.cell) {
+      state.anchorCell = resp.cell;
+      els.cdpAnchorCell.value = resp.cell;
+      showToast(`Sel aktif terbaca: ${resp.cell}`);
+      scheduleSaveSession();
+    } else {
+      state.cdpError = resp?.error || 'Gagal membaca sel aktif dari Name Box.';
+    }
+  } catch (err) {
+    state.cdpError = err?.message || 'Gagal berkomunikasi dengan service worker.';
+  } finally {
+    els.btnReadActiveCell.textContent = 'Ambil dari Sel Aktif';
+    renderCdpSection();
+  }
+}
+
+async function handleCdpStart() {
+  if (!state.writePlan || !state.sheetSnapshot) {
+    return;
+  }
+  state.cdpError = '';
+  try {
+    const queue = buildAutoFillQueue(
+      state.writePlan,
+      state.sheetSnapshot,
+      state.selectedWeeks,
+      state.anchorCell,
+      state.anchorKey
+    );
+    if (queue.length === 0) {
+      state.cdpError = 'Tidak ada sel baru yang perlu ditulis untuk minggu terpilih.';
+      renderCdpSection();
+      return;
+    }
+
+    state.cdpQueue = queue;
+    state.cdpTotal = queue.length;
+    state.cdpLastCompletedIndex = -1;
+    state.cdpCurrentCell = queue[0].targetCell;
+    state.cdpLogs = [];
+    state.cdpState = 'running';
+    renderCdpSection();
+
+    const tabId = await getCurrentWindowActiveTabId();
+    const resp = await chrome.runtime.sendMessage({
+      type: MSG_AUTOFILL_START,
+      tabId,
+      queue,
+      delayMs: state.delayMs,
+      startIndex: 0,
+    });
+    if (!resp || !resp.ok) {
+      state.cdpState = 'aborted';
+      state.cdpError = resp?.error || 'Gagal memulai sesi Auto-Fill.';
+      renderCdpSection();
+    }
+  } catch (err) {
+    state.cdpState = 'aborted';
+    state.cdpError = err?.message || 'Gagal membangun antrean Auto-Fill.';
+    renderCdpSection();
+  }
+}
+
+async function handleCdpPause() {
+  await chrome.runtime.sendMessage({ type: MSG_AUTOFILL_PAUSE }).catch(() => {});
+}
+
+async function handleCdpResume() {
+  if (state.cdpQueue.length === 0) {
+    return;
+  }
+  state.cdpError = '';
+  state.cdpState = 'running';
+  renderCdpSection();
+
+  const tabId = await getCurrentWindowActiveTabId();
+  const resp = await chrome.runtime
+    .sendMessage({
+      type: MSG_AUTOFILL_RESUME,
+      tabId,
+      queue: state.cdpQueue,
+      delayMs: state.delayMs,
+      startIndex: state.cdpLastCompletedIndex + 1,
+    })
+    .catch((err) => ({ ok: false, error: err?.message }));
+
+  if (!resp || !resp.ok) {
+    state.cdpState = 'paused';
+    state.cdpError = resp?.error || 'Gagal melanjutkan Auto-Fill.';
+    renderCdpSection();
+  }
+}
+
+async function handleCdpStop() {
+  const tabId = await getCurrentWindowActiveTabId();
+  await chrome.runtime.sendMessage({ type: MSG_AUTOFILL_STOP, tabId }).catch(() => {});
+  state.cdpState = 'aborted';
+  state.cdpQueue = [];
+  state.cdpLastCompletedIndex = -1;
+  state.cdpCurrentCell = null;
+  renderCdpSection();
+  scheduleSaveSession();
+}
+
+function handleCdpProgressMessage(msg) {
+  if (!msg || msg.type !== MSG_AUTOFILL_PROGRESS) {
+    return;
+  }
+
+  if (msg.state) {
+    state.cdpState = msg.state;
+  }
+  if (Number.isInteger(msg.lastCompletedIndex)) {
+    state.cdpLastCompletedIndex = msg.lastCompletedIndex;
+  }
+  if (Number.isInteger(msg.total) && msg.total > 0) {
+    state.cdpTotal = msg.total;
+  }
+  if (msg.currentCell !== undefined) {
+    state.cdpCurrentCell = msg.currentCell;
+  }
+  if (msg.logEntry) {
+    state.cdpLogs.push(msg.logEntry);
+  }
+  if (msg.error) {
+    state.cdpError = msg.error;
+  } else if (msg.state === 'running' || msg.state === 'done') {
+    state.cdpError = '';
+  }
+
+  if (msg.state === 'done') {
+    showToast(`Auto-Fill selesai (${state.cdpTotal} sel diproses).`);
+  }
+
+  renderCdpSection();
+  if (msg.state === 'paused' || msg.state === 'done' || msg.state === 'aborted') {
+    scheduleSaveSession();
+  }
+}
+
+// ============================================================================
+// Alerts & Preview
+// ============================================================================
 
 function buildAlertItems(alerts) {
   const items = [];
@@ -708,21 +1290,49 @@ function renderPreview() {
   }
 }
 
-function resetCsv() {
+function resetCsv(shouldSave = true) {
   state.csvData = null;
   state.csvFileName = '';
+  state.csvRawText = '';
   els.csvFileInput.value = '';
   els.csvError.classList.add('hidden');
   renderCsvStatus();
-  recompute();
+  recompute(shouldSave);
 }
 
-function resetSheet() {
+function resetSheet(shouldSave = true) {
   state.sheetSnapshot = null;
+  state.sheetHtml = '';
+  state.sheetPlain = '';
   els.sheetPasteBox.textContent = '';
   els.sheetError.classList.add('hidden');
   renderSheetStatus();
-  recompute();
+  recompute(shouldSave);
+}
+
+async function resetAll() {
+  if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.sendMessage) {
+    const tabId = await getCurrentWindowActiveTabId();
+    chrome.runtime.sendMessage({ type: MSG_AUTOFILL_STOP, tabId }).catch(() => {});
+  }
+  state.selectedWeeks = [];
+  state.anchorCell = '';
+  state.anchorKey = '';
+  state.delayMs = DEFAULT_DELAY_MS;
+  state.cdpState = 'idle';
+  state.cdpQueue = [];
+  state.cdpLastCompletedIndex = -1;
+  state.cdpTotal = 0;
+  state.cdpCurrentCell = null;
+  state.cdpError = '';
+  state.cdpLogs = [];
+  els.cdpAnchorCell.value = '';
+  els.cdpDelayMs.value = String(DEFAULT_DELAY_MS);
+
+  resetCsv(false);
+  resetSheet(false);
+  clearSavedSession();
+  showToast('Semua input dan sesi lokal telah dihapus.');
 }
 
 function bindEvents() {
@@ -749,14 +1359,39 @@ function bindEvents() {
 
   els.sheetPasteBox.addEventListener('paste', handleSheetPaste);
 
-  els.btnClearCsv.addEventListener('click', resetCsv);
-  els.btnClearSheet.addEventListener('click', resetSheet);
-  els.btnResetAll.addEventListener('click', () => {
-    resetCsv();
-    resetSheet();
-    showToast('Input telah direset.');
+  els.btnClearCsv.addEventListener('click', () => resetCsv(true));
+  els.btnClearSheet.addEventListener('click', () => resetSheet(true));
+  els.btnResetAll.addEventListener('click', resetAll);
+
+  // Opsi B (CDP) events
+  els.cdpAnchorCell.addEventListener('input', () => {
+    state.anchorCell = els.cdpAnchorCell.value.trim().toUpperCase();
+    state.cdpError = '';
+    renderCdpSection();
+    scheduleSaveSession();
   });
 
+  els.cdpAnchorKey.addEventListener('change', () => {
+    state.anchorKey = els.cdpAnchorKey.value;
+    state.cdpError = '';
+    renderCdpSection();
+    scheduleSaveSession();
+  });
+
+  els.cdpDelayMs.addEventListener('change', () => {
+    state.delayMs = clampDelayMs(els.cdpDelayMs.value);
+    els.cdpDelayMs.value = String(state.delayMs);
+    renderCdpSection();
+    scheduleSaveSession();
+  });
+
+  els.btnReadActiveCell.addEventListener('click', handleReadActiveCell);
+  els.btnCdpStart.addEventListener('click', handleCdpStart);
+  els.btnCdpPause.addEventListener('click', handleCdpPause);
+  els.btnCdpResume.addEventListener('click', handleCdpResume);
+  els.btnCdpStop.addEventListener('click', handleCdpStop);
+
+  // Report & Warning copy buttons
   els.btnCopyReport.addEventListener('click', async () => {
     if (!state.writePlan) {
       return;
@@ -765,7 +1400,21 @@ function bindEvents() {
     const copied = await copyTextSafe(text);
     showToast(copied ? 'Laporan alert disalin ke clipboard.' : 'Gagal menyalin laporan.');
   });
+
+  els.btnCopyWarning.addEventListener('click', async () => {
+    if (!state.writePlan) {
+      return;
+    }
+    const text = formatWarningMessage(state.writePlan);
+    const copied = await copyTextSafe(text);
+    showToast(copied ? 'Pesan peringatan disalin ke clipboard.' : 'Gagal menyalin pesan.');
+  });
+
+  if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.onMessage) {
+    chrome.runtime.onMessage.addListener(handleCdpProgressMessage);
+  }
 }
 
 initVersion();
 bindEvents();
+restoreSession();
