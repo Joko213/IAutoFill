@@ -232,7 +232,7 @@ Proyek ini dirilis di bawah lisensi **[Apache License 2.0](LICENSE)** dengan fil
 ## Penulis
 
 **Muhammad Ahza** ([@Joko213](https://github.com/Joko213))  
-Mahasiswa Informatika & Asisten Laboratorium Sistem Informasi — Universitas Gunadarma.
+Mahasiswa Informatika | Asisten Laboratorium Sistem Informasi — Universitas Gunadarma.
 
 ---
 
