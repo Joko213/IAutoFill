@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>IAutoFill (IAF)</title>
+  <link rel="stylesheet" href="sidepanel.css" />
+</head>
+<body>
+  <div class="app">
+    <header class="header">
+      <div class="brand">
+        <span class="brand-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="3" width="18" height="18" rx="3" />
+            <path d="M3 9h18" />
+            <path d="M9 21V9" />
+            <path d="M13 14l2 2 4-4" />
+          </svg>
+        </span>
+        <div class="brand-text">
+          <h1>IAutoFill <span class="badge-abbr">IAF</span></h1>
+          <span id="app-version" class="version-label">v1.0.0</span>
+        </div>
+      </div>
+      <button id="btn-reset-all" class="btn-ghost" type="button" title="Reset semua input">
+        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+          <path d="M3 3v5h5" />
+        </svg>
+        <span>Reset</span>
+      </button>
+    </header>
+
+    <main class="main">
+      <!-- Bagian 1: Input CSV iLab -->
+      <section class="card" aria-labelledby="sec-csv-title">
+        <div class="card-head">
+          <h2 id="sec-csv-title">
+            <span class="step-num">1</span>
+            File CSV iLab
+          </h2>
+          <button id="btn-clear-csv" class="btn-link hidden" type="button">Hapus</button>
+        </div>
+
+        <label id="csv-dropzone" class="dropzone" for="csv-file-input">
+          <input id="csv-file-input" type="file" accept=".csv,text/csv" class="sr-only" />
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+            <polyline points="17 8 12 3 7 8" />
+            <line x1="12" y1="3" x2="12" y2="15" />
+          </svg>
+          <span class="dropzone-label">Pilih atau seret file <strong>.csv</strong> (Plain text file)</span>
+        </label>
+
+        <div id="csv-status" class="status-box hidden"></div>
+        <div id="csv-error" class="banner banner-error hidden" role="alert"></div>
+        <div id="csv-dup-warning" class="banner banner-warn hidden" role="alert"></div>
+      </section>
+
+      <!-- Bagian 2: Snapshot Web Spreadsheet -->
+      <section class="card" aria-labelledby="sec-sheet-title">
+        <div class="card-head">
+          <h2 id="sec-sheet-title">
+            <span class="step-num">2</span>
+            Snapshot Web Spreadsheet
+          </h2>
+          <button id="btn-clear-sheet" class="btn-link hidden" type="button">Hapus</button>
+        </div>
+
+        <div
+          id="sheet-paste-box"
+          class="paste-box"
+          contenteditable="true"
+          role="textbox"
+          aria-multiline="true"
+          aria-label="Tempel tabel dari web spreadsheet dengan Ctrl+V"
+          data-placeholder="Blok tabel (mis. A9:AA{akhir}) di spreadsheet, tekan Ctrl+C, lalu klik di sini dan tekan Ctrl+V..."
+        ></div>
+
+        <div id="sheet-badges" class="badge-row hidden"></div>
+        <div id="sheet-fallback-banner" class="banner banner-warn hidden"></div>
+        <div id="sheet-error" class="banner banner-error hidden" role="alert"></div>
+      </section>
+
+      <!-- Bagian 3: Ringkasan & Salin TSV per Minggu -->
+      <section id="section-summary" class="card hidden" aria-labelledby="sec-summary-title">
+        <div class="card-head">
+          <h2 id="sec-summary-title">
+            <span class="step-num">3</span>
+            Ringkasan &amp; Salin TSV
+          </h2>
+        </div>
+
+        <div class="stats-grid">
+          <div class="stat-tile stat-ok">
+            <span class="stat-val" id="stat-filled-valid">0</span>
+            <span class="stat-lbl">Diisi Nilai</span>
+          </div>
+          <div class="stat-tile stat-warn">
+            <span class="stat-val" id="stat-filled-zero">0</span>
+            <span class="stat-lbl">Diisi 0</span>
+          </div>
+          <div class="stat-tile stat-muted">
+            <span class="stat-val" id="stat-absent-ok">0</span>
+            <span class="stat-lbl">Absen Sesuai</span>
+          </div>
+          <div class="stat-tile stat-alert">
+            <span class="stat-val" id="stat-alert-total">0</span>
+            <span class="stat-lbl">Total Alert</span>
+          </div>
+        </div>
+
+        <div id="unmatched-weeks-banner" class="banner banner-warn hidden"></div>
+
+        <div id="copy-week-buttons" class="week-actions"></div>
+
+        <div class="hint-box">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="10" />
+            <line x1="12" y1="16" x2="12" y2="12" />
+            <line x1="12" y1="8" x2="12.01" y2="8" />
+          </svg>
+          <div>
+            <p id="paste-instruction">Klik sel <strong>LP{w}</strong> baris mahasiswa pertama (bukan header), lalu tekan <strong>Ctrl+Shift+V</strong>.</p>
+            <p class="hint-sub">Jangan ubah posisi atau isi sel di spreadsheet antara proses Ctrl+C dan Ctrl+Shift+V.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- Bagian 4: Panel Alert Terfilter -->
+      <section id="section-alerts" class="card hidden" aria-labelledby="sec-alerts-title">
+        <div class="card-head">
+          <h2 id="sec-alerts-title">
+            <span class="step-num">4</span>
+            Laporan Alert
+          </h2>
+          <button id="btn-copy-report" class="btn-secondary" type="button">
+            <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="9" y="9" width="13" height="13" rx="2" ry="2" />
+              <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+            </svg>
+            <span>Salin Laporan Alert</span>
+          </button>
+        </div>
+
+        <div id="alert-tabs" class="tabs" role="tablist" aria-label="Filter kategori alert"></div>
+        <div id="alert-list" class="alert-list" role="tabpanel"></div>
+      </section>
+
+      <!-- Bagian 5: Tabel Pratinjau Ringkas -->
+      <section id="section-preview" class="card hidden" aria-labelledby="sec-preview-title">
+        <div class="card-head">
+          <h2 id="sec-preview-title">
+            <span class="step-num">5</span>
+            Pratinjau Nilai
+          </h2>
+          <div id="preview-week-tabs" class="mini-tabs"></div>
+        </div>
+
+        <div class="table-wrap">
+          <table class="preview-table">
+            <thead>
+              <tr>
+                <th>Mahasiswa</th>
+                <th id="th-lp">LP</th>
+                <th id="th-ap">AP</th>
+                <th id="th-la">LA</th>
+              </tr>
+            </thead>
+            <tbody id="preview-tbody"></tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+
+    <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+  </div>
+
+  <script type="module" src="sidepanel.js"></script>
+</body>
+</html>

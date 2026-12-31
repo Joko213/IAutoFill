@@ -1,0 +1,170 @@
+{
+  "colWidths": [90, 60, 140, 45, 45, 45, 55, 2, 120],
+  "rows2d": [
+    [
+      { "text": "REKAP NILAI PRAKTIKUM (DUMMY)", "bgColor": null },
+      { "text": "", "bgColor": null },
+      { "text": "", "bgColor": null },
+      { "text": "Minggu 3", "bgColor": null },
+      { "text": "", "bgColor": null },
+      { "text": "", "bgColor": null },
+      { "text": "", "bgColor": null },
+      { "text": "", "bgColor": null },
+      { "text": "", "bgColor": null }
+    ],
+    [
+      { "text": "NPM", "bgColor": "#d9d9d9" },
+      { "text": "KELAS", "bgColor": "#d9d9d9" },
+      { "text": "NAMA", "bgColor": "#d9d9d9" },
+      { "text": "LP3", "bgColor": "#d9d9d9" },
+      { "text": "AP3", "bgColor": "#d9d9d9" },
+      { "text": "LA3", "bgColor": "#d9d9d9" },
+      { "text": "UJIAN", "bgColor": "#d9d9d9" },
+      { "text": "", "bgColor": null },
+      { "text": "keterangan", "bgColor": "#d9d9d9" }
+    ],
+    [
+      { "text": "10000001", "bgColor": "#ffffff" },
+      { "text": "2XX01", "bgColor": "#ffffff" },
+      { "text": "Mahasiswa A", "bgColor": "#ffffff" },
+      { "text": "", "bgColor": "#ffffff" },
+      { "text": "", "bgColor": "#ffffff" },
+      { "text": "", "bgColor": "#ffffff" },
+      { "text": "", "bgColor": "#ffffff" },
+      { "text": "", "bgColor": null },
+      { "text": "", "bgColor": "#ffffff" }
+    ],
+    [
+      { "text": "10000002", "bgColor": "#ffffff" },
+      { "text": "2XX01", "bgColor": "#ffffff" },
+      { "text": "Mahasiswa B", "bgColor": "#ffffff" },
+      { "text": "", "bgColor": "#ffffff" },
+      { "text": "", "bgColor": "#ffffff" },
+      { "text": "", "bgColor": "#ffffff" },
+      { "text": "", "bgColor": "#ffffff" },
+      { "text": "", "bgColor": null },
+      { "text": "", "bgColor": "#ffffff" }
+    ],
+    [
+      { "text": "10000003", "bgColor": "#ffffff" },
+      { "text": "2XX01", "bgColor": "#ffffff" },
+      { "text": "Mahasiswa C", "bgColor": "#ffffff" },
+      { "text": "", "bgColor": "#ffffff" },
+      { "text": "", "bgColor": "#ffffff" },
+      { "text": "", "bgColor": "#ffffff" },
+      { "text": "", "bgColor": "#ffffff" },
+      { "text": "", "bgColor": null },
+      { "text": "", "bgColor": "#ffffff" }
+    ],
+    [
+      { "text": "10000004", "bgColor": "#ffffff" },
+      { "text": "2XX01", "bgColor": "#ffffff" },
+      { "text": "Mahasiswa D", "bgColor": "#ffffff" },
+      { "text": "0", "bgColor": "#ffffff" },
+      { "text": "0", "bgColor": "#ffffff" },
+      { "text": "0", "bgColor": "#ffffff" },
+      { "text": "", "bgColor": "#ffffff" },
+      { "text": "", "bgColor": null },
+      { "text": "", "bgColor": "#ffffff" }
+    ],
+    [
+      { "text": "10000005", "bgColor": "#ffffff" },
+      { "text": "2XX01", "bgColor": "#ffffff" },
+      { "text": "Mahasiswa E", "bgColor": "#ffffff" },
+      { "text": "0", "bgColor": "#ffffff" },
+      { "text": "0", "bgColor": "#ffffff" },
+      { "text": "0", "bgColor": "#ffffff" },
+      { "text": "", "bgColor": "#ffffff" },
+      { "text": "", "bgColor": null },
+      { "text": "", "bgColor": "#ffffff" }
+    ],
+    [
+      { "text": "10000006", "bgColor": "#ffffff" },
+      { "text": "2XX01", "bgColor": "#ffffff" },
+      { "text": "Mahasiswa F", "bgColor": "#ffffff" },
+      { "text": "80", "bgColor": "#ffffff" },
+      { "text": "70", "bgColor": "#ffffff" },
+      { "text": "60", "bgColor": "#ffffff" },
+      { "text": "", "bgColor": "#ffffff" },
+      { "text": "", "bgColor": null },
+      { "text": "", "bgColor": "#ffffff" }
+    ],
+    [
+      { "text": "10000007", "bgColor": "#ff0000" },
+      { "text": "2XX01", "bgColor": "#ff0000" },
+      { "text": "Mahasiswa G", "bgColor": "#ff0000" },
+      { "text": "", "bgColor": "#ff0000" },
+      { "text": "", "bgColor": "#ff0000" },
+      { "text": "", "bgColor": "#ff0000" },
+      { "text": "", "bgColor": "#ff0000" },
+      { "text": "", "bgColor": null },
+      { "text": "Tidak Aktif", "bgColor": "#ff0000" }
+    ],
+    [
+      { "text": "10000008", "bgColor": "rgb(255, 0, 0)" },
+      { "text": "2XX01", "bgColor": "rgb(255, 0, 0)" },
+      { "text": "Mahasiswa H", "bgColor": "rgb(255, 0, 0)" },
+      { "text": "", "bgColor": "rgb(255, 0, 0)" },
+      { "text": "", "bgColor": "rgb(255, 0, 0)" },
+      { "text": "", "bgColor": "rgb(255, 0, 0)" },
+      { "text": "", "bgColor": "rgb(255, 0, 0)" },
+      { "text": "", "bgColor": null },
+      { "text": "tidak aktif", "bgColor": "rgb(255, 0, 0)" }
+    ],
+    [
+      { "text": "10000009", "bgColor": "#ff0000" },
+      { "text": "2XX01", "bgColor": "#ff0000" },
+      { "text": "Mahasiswa I", "bgColor": "#ff0000" },
+      { "text": "45", "bgColor": "#ff0000" },
+      { "text": "", "bgColor": "#ff0000" },
+      { "text": "", "bgColor": "#ff0000" },
+      { "text": "", "bgColor": "#ff0000" },
+      { "text": "", "bgColor": null },
+      { "text": "", "bgColor": "#ff0000" }
+    ],
+    [
+      { "text": "10000010", "bgColor": "#ffffff" },
+      { "text": "2XX01", "bgColor": "#ffffff" },
+      { "text": "Mahasiswa J", "bgColor": "#ffffff" },
+      { "text": "", "bgColor": "#ffffff" },
+      { "text": "50", "bgColor": "#ffffff" },
+      { "text": "", "bgColor": "#ffffff" },
+      { "text": "", "bgColor": "#ffffff" },
+      { "text": "", "bgColor": null },
+      { "text": "Tidak Aktif", "bgColor": "#ffffff" }
+    ],
+    [
+      { "text": "10000011", "bgColor": "#f4cccc" },
+      { "text": "2XX01", "bgColor": "#f4cccc" },
+      { "text": "Mahasiswa K", "bgColor": "#f4cccc" },
+      { "text": "", "bgColor": "#f4cccc" },
+      { "text": "", "bgColor": "#f4cccc" },
+      { "text": "", "bgColor": "#f4cccc" },
+      { "text": "", "bgColor": "#f4cccc" },
+      { "text": "", "bgColor": null },
+      { "text": "Pindah jadwal", "bgColor": "#f4cccc" }
+    ],
+    [
+      { "text": "10000013", "bgColor": "#ffffff" },
+      { "text": "2XX01", "bgColor": "#ffffff" },
+      { "text": "Mahasiswa M", "bgColor": "#ffffff" },
+      { "text": "55", "bgColor": "#ffffff" },
+      { "text": "", "bgColor": "#ffffff" },
+      { "text": "", "bgColor": "#ffffff" },
+      { "text": "", "bgColor": "#ffffff" },
+      { "text": "", "bgColor": null },
+      { "text": "", "bgColor": "#ffffff" }
+    ],
+    [
+      { "text": "Ketua Asisten", "bgColor": null },
+      { "text": "", "bgColor": null },
+      { "text": "Asisten Dummy", "bgColor": null },
+      { "text": "", "bgColor": null },
+      { "text": "", "bgColor": null },
+      { "text": "", "bgColor": null },
+      { "text": "", "bgColor": null },
+      { "text": "", "bgColor": null },
+      { "text": "", "bgColor": null }
+    ]
+  ]
+}

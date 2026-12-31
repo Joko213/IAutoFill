@@ -1,0 +1,19 @@
+{
+  "manifest_version": 3,
+  "name": "IAutoFill (IAF)",
+  "version": "1.0.0",
+  "description": "Validasi nilai praktikum dari CSV iLab ke web spreadsheet secara lokal dan aman via Copy TSV.",
+  "permissions": [
+    "sidePanel",
+    "storage"
+  ],
+  "background": {
+    "service_worker": "src/background.js"
+  },
+  "action": {
+    "default_title": "IAutoFill (IAF)"
+  },
+  "side_panel": {
+    "default_path": "src/sidepanel/sidepanel.html"
+  }
+}
