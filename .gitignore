@@ -1,0 +1,12 @@
+# Lindungi data asli praktikum (NPM, nama, nilai, rekap lab)
+*.xlsx
+*.xls
+*.ods
+*.csv
+!tests/fixtures/*.csv
+
+# Sistem & environment
+.env
+.DS_Store
+Thumbs.db
+desktop.ini
